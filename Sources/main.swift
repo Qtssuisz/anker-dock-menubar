@@ -30,6 +30,7 @@ private final class DockMenu: NSObject, NSApplicationDelegate, NSPopoverDelegate
     @Published private(set) var probingDisplays = false
     @Published private(set) var controlFailures: Set<Data> = []
     @Published private(set) var panelHeightLimit: CGFloat = 650
+    @Published var showSettings = false
 
     static let managerURL = URL(fileURLWithPath: "/Applications/AnkerDockManager.app")
 
@@ -118,6 +119,7 @@ private final class DockMenu: NSObject, NSApplicationDelegate, NSPopoverDelegate
         } else {
             let frontmost = NSWorkspace.shared.frontmostApplication
             previousApplication = frontmost == NSRunningApplication.current ? nil : frontmost
+            showSettings = false
             loginStatus = SMAppService.mainApp.status
             if let screen = button.window?.screen ?? NSScreen.main {
                 panelHeightLimit = max(160, screen.visibleFrame.height - 32)
@@ -324,14 +326,14 @@ private struct ActivePanelMaterial: NSViewRepresentable {
 
 private struct DockPanel: View {
     @ObservedObject var model: DockMenu
-    @State private var showSettings = false
     @State private var copiedSerial: String?
     @State private var requestedInput: (DockDisplay, MonitorInput)?
     @State private var detailsHeight: CGFloat = 0
+    @State private var settingsHeight: CGFloat = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            let maxHeight = max(100, model.panelHeightLimit - 70)
+            let maxHeight = max(57, model.panelHeightLimit - 70 - (model.showSettings ? settingsHeight : 0))
             ScrollView {
                 details.fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, 8)
@@ -340,6 +342,11 @@ private struct DockPanel: View {
             .scrollDisabled(detailsHeight <= maxHeight)
             .scrollIndicators(detailsHeight <= maxHeight ? .hidden : .automatic)
             .frame(height: min(maxHeight, max(57, ceil(detailsHeight))))
+            if model.showSettings {
+                settings
+                    .padding(.bottom, 8)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { settingsHeight = $0 }
+            }
             footer
                 .padding(.top, 6)
         }
@@ -358,20 +365,35 @@ private struct DockPanel: View {
                 displayCard(dock.displays)
                 usbCard(dock.usbDevices)
             }
-            if showSettings {
-                card("设置", symbol: "gearshape") {
-                    Toggle("开机自启", isOn: Binding(
-                        get: { model.loginStatus == .enabled || model.loginStatus == .requiresApproval },
-                        set: model.setLaunchAtLogin
-                    ))
+        }
+    }
+
+    private var settings: some View {
+        card("设置", symbol: "gearshape") {
+            HStack {
+                Text("开机自启").accessibilityHidden(true)
+                Spacer()
+                Toggle("开机自启", isOn: Binding(
+                    get: { model.loginStatus == .enabled || model.loginStatus == .requiresApproval },
+                    set: model.setLaunchAtLogin
+                ))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .contextMenu {
                     if model.loginStatus == .requiresApproval {
                         Button("打开系统登录项设置") { SMAppService.openSystemSettingsLoginItems() }
                     }
-                    if let error = model.loginError {
-                        Text(error).font(.caption).foregroundStyle(.secondary)
-                    }
                 }
             }
+        }
+        .alert("无法更改开机自启", isPresented: Binding(
+            get: { model.loginError != nil },
+            set: { if !$0 { model.loginError = nil } }
+        )) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text(model.loginError ?? "")
         }
     }
 
@@ -552,7 +574,7 @@ private struct DockPanel: View {
             }
             .disabled(!FileManager.default.fileExists(atPath: DockMenu.managerURL.path))
             Spacer(minLength: 0)
-            Button { showSettings.toggle() } label: { Image(systemName: "gearshape") }
+            Button { model.showSettings.toggle() } label: { Image(systemName: "gearshape") }
                 .help("设置")
                 .accessibilityLabel("设置")
             Button { NSApp.terminate(nil) } label: { Image(systemName: "power") }

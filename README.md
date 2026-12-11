@@ -32,6 +32,10 @@ Switching away from the Mac's input can make the display disappear from macOS an
 
 The dock panel uses system data for status and topology. If installed, Anker Dock Manager's A83B5-specific read command supplies the full dock serial. If the read fails, the panel marks the USB Billboard serial as potentially incomplete. See the [interoperability notes](docs/protocol.md).
 
+## Known issues
+
+The A83B5 HDMI display can fail to appear if a USB-C display connects first. See [HDMI display missing after connecting a USB-C display](docs/hdmi-after-usb-c.md) for recovery steps and test results.
+
 ## License and acknowledgments
 
 This project is MIT-licensed. The Apple Silicon DDC implementation references [m1ddc](https://github.com/waydabber/m1ddc) by waydabber, whose [MIT license](docs/m1ddc-LICENSE.txt) is included.
